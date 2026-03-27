@@ -337,9 +337,9 @@ async function loadAdminPrescriptions() {
       <tr>
         <td><strong>${r.patientId?.name || '—'}</strong></td>
         <td>${r.doctorId?.name ? 'Dr. ' + r.doctorId.name : '—'}</td>
-        <td>${r.medication}</td>
-        <td>${r.dosage}</td>
-        <td>${r.duration}</td>
+        <td>${renderMedsColumn(r, 'name')}</td>
+        <td>${renderMedsColumn(r, 'dosage')}</td>
+        <td>${renderMedsColumn(r, 'duration')}</td>
         <td><span class="rx-badge ${r.status}">${r.status === 'active' ? '🟢 Active' : '🔘 Archived'}</span></td>
         <td class="text-sm text-muted">${new Date(r.createdAt).toLocaleDateString('en-IN')}</td>
       </tr>`).join('');
@@ -349,6 +349,26 @@ async function loadAdminPrescriptions() {
 function roleBadge(role) {
   const map = { doctor: 'badge-doctor', patient: 'badge-patient', admin: 'badge-admin' };
   return map[role] || 'badge-secondary';
+}
+
+function getPrescriptionMedicines(rx) {
+  if (Array.isArray(rx?.medications) && rx.medications.length) return rx.medications;
+  if (rx?.medication) {
+    return [{
+      name: rx.medication,
+      dosage: rx.dosage,
+      frequency: rx.frequency,
+      duration: rx.duration,
+      instructions: rx.instructions || ''
+    }];
+  }
+  return [];
+}
+
+function renderMedsColumn(rx, field) {
+  const meds = getPrescriptionMedicines(rx);
+  if (!meds.length) return '—';
+  return meds.map(m => `<div>${m[field] || '—'}</div>`).join('');
 }
 
 let pendingAction = null;

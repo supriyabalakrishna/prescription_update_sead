@@ -229,29 +229,33 @@ function renderActiveHero() {
       </div>`;
     return;
   }
+
+  const meds = getPrescriptionMedicines(activeRx);
+  const medsTitle = meds.length === 1 ? meds[0].name : `${meds.length} medicines`;
+
   el.innerHTML = `
     <div class="prescription-card-active">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.2rem;">
         <div>
           <div style="font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--success);font-weight:700;margin-bottom:.3rem;">✅ Active Prescription</div>
-          <div style="font-size:1.6rem;font-weight:800;color:var(--text-primary);">${activeRx.medication}</div>
+          <div style="font-size:1.6rem;font-weight:800;color:var(--text-primary);">${medsTitle}</div>
           <div style="color:var(--text-secondary);font-size:.9rem;">${activeRx.diagnosis ? '🏥 ' + activeRx.diagnosis : ''}</div>
         </div>
         <div style="text-align:right;">
           <div style="font-size:.78rem;color:var(--text-secondary);">Prescribed by</div>
           <div style="font-weight:700;font-size:.95rem;">Dr. ${activeRx.doctorId?.name || '—'}</div>
           <div style="font-size:.78rem;color:var(--text-secondary);">${activeRx.doctorId?.specialization || ''}</div>
+
+          <div style="margin-top:.6rem;">
+            <div style="font-size:.78rem;color:var(--text-secondary);">Issued On</div>
+            <div style="font-size:.85rem;color:var(--text-primary);font-weight:700;">${new Date(activeRx.createdAt).toLocaleDateString('en-IN')}</div>
+          </div>
         </div>
       </div>
-      <div class="rx-details" style="grid-template-columns:repeat(4,1fr);">
-        <div class="rx-detail-item"><div class="rx-detail-label">Dosage</div><div class="rx-detail-value">${activeRx.dosage}</div></div>
-        <div class="rx-detail-item"><div class="rx-detail-label">Frequency</div><div class="rx-detail-value">${activeRx.frequency}</div></div>
-        <div class="rx-detail-item"><div class="rx-detail-label">Duration</div><div class="rx-detail-value">${activeRx.duration}</div></div>
-        <div class="rx-detail-item"><div class="rx-detail-label">Issued On</div><div class="rx-detail-value">${new Date(activeRx.createdAt).toLocaleDateString('en-IN')}</div></div>
+
+      <div class="rx-medicines-list">
+        ${renderMedicineBlocks(meds)}
       </div>
-      ${activeRx.instructions ? `<div style="margin-top:1rem;background:rgba(255,255,255,.6);border-radius:var(--radius);padding:.8rem 1rem;font-size:.88rem;">
-        <strong>📝 Instructions:</strong> ${activeRx.instructions}
-      </div>` : ''}
     </div>`;
 }
 
@@ -261,24 +265,26 @@ function loadActivePrescriptionDetail() {
     el.innerHTML = `<div class="empty-state"><div class="empty-icon">💤</div><h3>No active prescription</h3><p>Consult your doctor for a prescription.</p></div>`;
     return;
   }
+
+  const meds = getPrescriptionMedicines(activeRx);
+  const medsTitle = meds.length === 1 ? meds[0].name : `${meds.length} medicines`;
   el.innerHTML = `
     <div style="padding:.5rem 0;">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:1.5rem;padding:1rem;background:var(--bg);border-radius:var(--radius);">
         <div style="width:50px;height:50px;background:linear-gradient(135deg,var(--success),#059669);border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:1.5rem;">💊</div>
         <div>
-          <div style="font-weight:800;font-size:1.2rem;">${activeRx.medication}</div>
+          <div style="font-weight:800;font-size:1.2rem;">${medsTitle}</div>
           <span class="rx-badge active">🟢 Currently Active</span>
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
         ${field('🏥 Diagnosis', activeRx.diagnosis || 'N/A')}
-        ${field('💊 Dosage', activeRx.dosage)}
-        ${field('🔄 Frequency', activeRx.frequency)}
-        ${field('⏱️ Duration', activeRx.duration)}
         ${field('🩺 Doctor', 'Dr. ' + (activeRx.doctorId?.name || '—'))}
         ${field('📅 Issued', new Date(activeRx.createdAt).toLocaleDateString('en-IN'))}
       </div>
-      ${activeRx.instructions ? `<div style="margin-top:1rem;padding:1rem;background:#f0fdf4;border-radius:var(--radius);border:1px solid #bbf7d0;font-size:.9rem;"><strong>📝 Special Instructions</strong><br/>${activeRx.instructions}</div>` : ''}
+      <div class="rx-medicines-list" style="margin-top:1rem;">
+        ${renderMedicineBlocks(meds)}
+      </div>
     </div>`;
 }
 
@@ -289,6 +295,37 @@ function field(label, value) {
   </div>`;
 }
 
+function getPrescriptionMedicines(rx) {
+  if (Array.isArray(rx?.medications) && rx.medications.length) return rx.medications;
+  if (rx?.medication) {
+    return [{
+      name: rx.medication,
+      dosage: rx.dosage,
+      frequency: rx.frequency,
+      duration: rx.duration,
+      instructions: rx.instructions || ''
+    }];
+  }
+  return [];
+}
+
+function renderMedicineBlocks(meds) {
+  if (!meds.length) return `<div class="empty-state" style="padding:1.2rem 1rem;"><h3 style="font-size:.9rem;">No medicines</h3></div>`;
+  return meds.map((m, idx) => `
+    <div class="rx-medicine-item">
+      <div class="rx-medicine-item-header">
+        <div class="rx-medicine-item-title">${idx + 1}. ${m.name}</div>
+      </div>
+      <div class="rx-details" style="grid-template-columns:repeat(3,1fr);">
+        <div class="rx-detail-item"><div class="rx-detail-label">Dosage</div><div class="rx-detail-value">${m.dosage}</div></div>
+        <div class="rx-detail-item"><div class="rx-detail-label">Frequency</div><div class="rx-detail-value">${m.frequency}</div></div>
+        <div class="rx-detail-item"><div class="rx-detail-label">Duration</div><div class="rx-detail-value">${m.duration}</div></div>
+      </div>
+      ${m.instructions ? `<div style="margin-top:.8rem;font-size:.85rem;color:var(--text-secondary);">📝 ${m.instructions}</div>` : ''}
+    </div>
+  `).join('');
+}
+
 function renderHealthSummary() {
   const el = document.getElementById('health-summary');
   el.innerHTML = `
@@ -297,7 +334,7 @@ function renderHealthSummary() {
         <div style="font-size:1.5rem;">${activeRx ? '✅' : '⚠️'}</div>
         <div>
           <div style="font-weight:600;">${activeRx ? 'Active Prescription' : 'No Active Prescription'}</div>
-          <div class="text-muted text-sm">${activeRx ? activeRx.medication : 'No current medication'}</div>
+          <div class="text-muted text-sm">${activeRx ? (getPrescriptionMedicines(activeRx).length === 1 ? getPrescriptionMedicines(activeRx)[0].name : getPrescriptionMedicines(activeRx).length + ' medicines') : 'No current medication'}</div>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:12px;padding:.8rem;background:var(--bg);border-radius:var(--radius);">
@@ -325,7 +362,9 @@ function renderRecentHistory() {
     <div style="display:flex;align-items:center;gap:10px;padding:.7rem 0;border-bottom:1px solid var(--border);">
       <span class="rx-badge ${r.status}" style="flex-shrink:0;">${r.status}</span>
       <div style="flex:1;min-width:0;">
-        <div style="font-weight:600;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${r.medication}</div>
+        <div style="font-weight:600;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+          ${getPrescriptionMedicines(r)[0]?.name || '—'}${getPrescriptionMedicines(r).length > 1 ? ` + ${getPrescriptionMedicines(r).length - 1} more` : ''}
+        </div>
         <div class="text-muted text-sm">${new Date(r.createdAt).toLocaleDateString('en-IN')}</div>
       </div>
     </div>`).join('');
@@ -352,16 +391,28 @@ function renderHistoryList(el) {
     <div class="timeline-item ${r.status}">
       <div class="${r.status === 'active' ? 'prescription-card-active' : 'prescription-card-inactive'}">
         <div class="rx-header">
-          <div class="rx-medication">${r.medication}</div>
+          <div class="rx-medication">
+            ${getPrescriptionMedicines(r)[0]?.name || '—'}
+            ${getPrescriptionMedicines(r).length > 1 ? `<span class="text-muted" style="font-weight:700;font-size:.78rem;margin-left:.6rem;">+${getPrescriptionMedicines(r).length - 1} more</span>` : ''}
+          </div>
           <span class="rx-badge ${r.status}">${r.status === 'active' ? '🟢 Active' : '🔘 Archived'}</span>
         </div>
-        <div class="rx-details">
-          <div class="rx-detail-item"><div class="rx-detail-label">Dosage</div><div class="rx-detail-value">${r.dosage}</div></div>
-          <div class="rx-detail-item"><div class="rx-detail-label">Frequency</div><div class="rx-detail-value">${r.frequency}</div></div>
-          <div class="rx-detail-item"><div class="rx-detail-label">Duration</div><div class="rx-detail-value">${r.duration}</div></div>
-          <div class="rx-detail-item"><div class="rx-detail-label">Doctor</div><div class="rx-detail-value">Dr. ${r.doctorId?.name || '—'}</div></div>
+        <div class="rx-medicines-list">
+          ${getPrescriptionMedicines(r).map((m, idx) => `
+            <div class="rx-medicine-item">
+              <div class="rx-medicine-item-header">
+                <div class="rx-medicine-item-title">${idx + 1}. ${m.name}</div>
+              </div>
+              <div class="rx-details" style="grid-template-columns:repeat(3,1fr);">
+                <div class="rx-detail-item"><div class="rx-detail-label">Dosage</div><div class="rx-detail-value">${m.dosage}</div></div>
+                <div class="rx-detail-item"><div class="rx-detail-label">Frequency</div><div class="rx-detail-value">${m.frequency}</div></div>
+                <div class="rx-detail-item"><div class="rx-detail-label">Duration</div><div class="rx-detail-value">${m.duration}</div></div>
+              </div>
+              ${m.instructions ? `<div style="margin-top:.8rem;font-size:.85rem;color:var(--text-secondary);">📝 ${m.instructions}</div>` : ''}
+            </div>
+          `).join('')}
         </div>
-        ${r.instructions ? `<div style="margin-top:.8rem;font-size:.85rem;color:var(--text-secondary);">📝 ${r.instructions}</div>` : ''}
+        <div style="margin-top:.6rem;font-size:.78rem;color:var(--text-secondary);">🩺 Prescribed by: <strong style="color:var(--text-primary);">Dr. ${r.doctorId?.name || '—'}</strong></div>
         <div style="margin-top:.5rem;font-size:.78rem;color:var(--text-light);">📅 ${new Date(r.createdAt).toLocaleString('en-IN')}</div>
       </div>
     </div>`).join('') + '</div>';

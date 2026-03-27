@@ -144,33 +144,59 @@
                 <label>Diagnosis / Condition</label>
                 <input type="text" id="rx-diagnosis" placeholder="e.g. Hypertension, Flu"/>
               </div>
-              <div class="form-group">
-                <label>Medication *</label>
-                <input type="text" id="rx-medication" placeholder="e.g. Amoxicillin 500mg"/>
-              </div>
-              <div class="grid-2" style="gap:0.8rem;">
-                <div class="form-group">
-                  <label>Dosage *</label>
-                  <input type="text" id="rx-dosage" placeholder="e.g. 1 tablet"/>
+              <div id="rx-medications-section" style="margin-bottom:1rem;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.8rem;">
+                  <div>
+                    <div class="card-title" style="font-size:.98rem;">💊 Medicines</div>
+                    <div class="card-subtitle">Add one or more medicines for this prescription</div>
+                  </div>
+                  <button class="btn btn-secondary btn-sm" type="button" onclick="addMedicineBlock()">
+                    + Add Medicine
+                  </button>
                 </div>
-                <div class="form-group">
-                  <label>Frequency</label>
-                  <select id="rx-frequency">
-                    <option>Once daily</option>
-                    <option>Twice daily</option>
-                    <option>Three times daily</option>
-                    <option>Every 8 hours</option>
-                    <option>As needed</option>
-                  </select>
+
+                <div id="rx-medications-container">
+                  <div class="medicine-block" data-medicine-block>
+                    <div class="medicine-block-header">
+                      <div class="medicine-block-title">Medicine 1</div>
+                      <button class="btn btn-danger btn-sm medicine-remove" type="button" onclick="removeMedicineBlock(this)" disabled>
+                        Remove
+                      </button>
+                    </div>
+
+                    <div class="form-group">
+                      <label>Medication name *</label>
+                      <input type="text" data-field="name" placeholder="e.g. Paracetamol"/>
+                    </div>
+
+                    <div class="grid-2" style="gap:0.8rem;">
+                      <div class="form-group">
+                        <label>Dosage *</label>
+                        <input type="text" data-field="dosage" placeholder="e.g. 500mg"/>
+                      </div>
+                      <div class="form-group">
+                        <label>Frequency *</label>
+                        <select data-field="frequency">
+                          <option>Once daily</option>
+                          <option>Twice daily</option>
+                          <option>Three times daily</option>
+                          <option>Every 8 hours</option>
+                          <option>As needed</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div class="form-group">
+                      <label>Duration *</label>
+                      <input type="text" data-field="duration" placeholder="e.g. 5 days"/>
+                    </div>
+
+                    <div class="form-group">
+                      <label>Instructions (optional)</label>
+                      <textarea data-field="instructions" placeholder="e.g. After food"></textarea>
+                    </div>
+                  </div>
                 </div>
-              </div>
-              <div class="form-group">
-                <label>Duration *</label>
-                <input type="text" id="rx-duration" placeholder="e.g. 7 days, 2 weeks"/>
-              </div>
-              <div class="form-group">
-                <label>Special Instructions</label>
-                <textarea id="rx-instructions" placeholder="e.g. Take with food, avoid alcohol..."></textarea>
               </div>
               <div id="rx-error" class="alert alert-error hidden"></div>
               <div id="rx-success" class="alert alert-success hidden"></div>
@@ -369,15 +395,11 @@ function filterRxPatients(v) { renderRxPatientList(v); }
 
 async function submitPrescription() {
   if (!selectedPatientId) { showToast('Please select a patient first', 'error'); return; }
-  const medication = document.getElementById('rx-medication').value.trim();
-  const dosage = document.getElementById('rx-dosage').value.trim();
-  const duration = document.getElementById('rx-duration').value.trim();
-  const instructions = document.getElementById('rx-instructions').value.trim();
   const diagnosis = document.getElementById('rx-diagnosis').value.trim();
-  const frequency = document.getElementById('rx-frequency').value;
+  const medicines = getMedicinesFromForm();
 
-  if (!medication || !dosage || !duration) {
-    document.getElementById('rx-error').textContent = '⚠️ Medication, Dosage, and Duration are required.';
+  if (!medicines) {
+    // getMedicinesFromForm sets a specific error message.
     document.getElementById('rx-error').classList.remove('hidden');
     return;
   }
@@ -392,7 +414,7 @@ async function submitPrescription() {
     const res = await fetch('/api/prescriptions', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ patientId: selectedPatientId, medication, dosage, duration, instructions, diagnosis, frequency })
+      body: JSON.stringify({ patientId: selectedPatientId, medications: medicines, diagnosis })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.message);
@@ -403,7 +425,8 @@ async function submitPrescription() {
     showToast('Prescription saved for ' + selectedPatientName, 'success');
 
     // Clear form
-    ['rx-medication','rx-dosage','rx-duration','rx-instructions','rx-diagnosis'].forEach(id => document.getElementById(id).value = '');
+    document.getElementById('rx-diagnosis').value = '';
+    resetMedicinesForm();
     document.getElementById('active-rx-warning').classList.add('hidden');
     loadStats();
   } catch (err) {
@@ -427,9 +450,9 @@ async function loadAllPrescriptions() {
     tbody.innerHTML = rxs.map(r => `
       <tr>
         <td><strong>${r.patientId?.name || '—'}</strong></td>
-        <td>${r.medication}</td>
-        <td>${r.dosage}</td>
-        <td>${r.duration}</td>
+        <td>${renderMedicinesLines(r, 'name')}</td>
+        <td>${renderMedicinesLines(r, 'dosage')}</td>
+        <td>${renderMedicinesLines(r, 'duration')}</td>
         <td><span class="rx-badge ${r.status}">${r.status === 'active' ? '🟢 Active' : '🔘 Archived'}</span></td>
         <td>${new Date(r.createdAt).toLocaleDateString('en-IN')}</td>
       </tr>`).join('');
@@ -456,16 +479,28 @@ async function loadPatientHistory() {
       <div class="timeline-item ${r.status}">
         <div class="${r.status === 'active' ? 'prescription-card-active' : 'prescription-card-inactive'}">
           <div class="rx-header">
-            <div class="rx-medication">${r.medication}</div>
+            <div class="rx-medication">
+              ${getPrescriptionMedicines(r)[0]?.name || '—'}
+              ${getPrescriptionMedicines(r).length > 1 ? `<span class="text-muted" style="font-weight:700;font-size:.78rem;margin-left:.6rem;">+${getPrescriptionMedicines(r).length - 1} more</span>` : ''}
+            </div>
             <span class="rx-badge ${r.status}">${r.status === 'active' ? '🟢 Active' : '🔘 Archived'}</span>
           </div>
-          <div class="rx-details">
-            <div class="rx-detail-item"><div class="rx-detail-label">Dosage</div><div class="rx-detail-value">${r.dosage}</div></div>
-            <div class="rx-detail-item"><div class="rx-detail-label">Frequency</div><div class="rx-detail-value">${r.frequency}</div></div>
-            <div class="rx-detail-item"><div class="rx-detail-label">Duration</div><div class="rx-detail-value">${r.duration}</div></div>
-            <div class="rx-detail-item"><div class="rx-detail-label">Doctor</div><div class="rx-detail-value">${r.doctorId?.name || '—'}</div></div>
+          <div class="rx-medicines-list">
+            ${getPrescriptionMedicines(r).map((m, idx) => `
+              <div class="rx-medicine-item">
+                <div class="rx-medicine-item-header">
+                  <div class="rx-medicine-item-title">${idx + 1}. ${m.name}</div>
+                </div>
+                <div class="rx-details" style="grid-template-columns:repeat(3,1fr);">
+                  <div class="rx-detail-item"><div class="rx-detail-label">Dosage</div><div class="rx-detail-value">${m.dosage}</div></div>
+                  <div class="rx-detail-item"><div class="rx-detail-label">Frequency</div><div class="rx-detail-value">${m.frequency}</div></div>
+                  <div class="rx-detail-item"><div class="rx-detail-label">Duration</div><div class="rx-detail-value">${m.duration}</div></div>
+                </div>
+                ${m.instructions ? `<div style="margin-top:.8rem;font-size:.85rem;color:var(--text-secondary);">📝 ${m.instructions}</div>` : ''}
+              </div>
+            `).join('')}
           </div>
-          ${r.instructions ? `<div style="margin-top:.8rem;font-size:.85rem;color:var(--text-secondary);">📝 ${r.instructions}</div>` : ''}
+          <div style="margin-top:.6rem;font-size:.78rem;color:var(--text-secondary);">🩺 Prescribed by: <strong style="color:var(--text-primary);">${r.doctorId?.name || '—'}</strong></div>
           <div style="margin-top:.6rem;font-size:.78rem;color:var(--text-light);">📅 ${new Date(r.createdAt).toLocaleString('en-IN')}</div>
         </div>
       </div>`).join('') + '</div>';
@@ -479,7 +514,7 @@ function renderRecentRx(rxs) {
     <div style="display:flex;align-items:center;gap:10px;padding:.7rem 0;border-bottom:1px solid var(--border);">
       <div style="width:36px;height:36px;background:#eff6ff;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.2rem;">💊</div>
       <div style="flex:1;">
-        <div style="font-weight:600;font-size:.88rem;">${r.medication}</div>
+        <div style="font-weight:600;font-size:.88rem;">${getPrescriptionMedicines(r)[0]?.name || '—'}${getPrescriptionMedicines(r).length > 1 ? ` + ${getPrescriptionMedicines(r).length - 1} more` : ''}</div>
         <div class="text-muted text-sm">${r.patientId?.name || '—'} • ${new Date(r.createdAt).toLocaleDateString('en-IN')}</div>
       </div>
       <span class="rx-badge ${r.status}" style="font-size:.7rem;">${r.status}</span>
@@ -500,7 +535,166 @@ function showToast(msg, type = 'success') {
   setTimeout(() => t.remove(), 3500);
 }
 
+function updateMedicineBlockUI() {
+  const container = document.getElementById('rx-medications-container');
+  const blocks = Array.from(container.querySelectorAll('[data-medicine-block]'));
+  blocks.forEach((block, idx) => {
+    const titleEl = block.querySelector('.medicine-block-title');
+    if (titleEl) titleEl.textContent = `Medicine ${idx + 1}`;
+    const removeBtn = block.querySelector('.medicine-remove');
+    if (removeBtn) removeBtn.disabled = blocks.length <= 1;
+  });
+}
+
+function addMedicineBlock() {
+  const container = document.getElementById('rx-medications-container');
+  const blocks = container.querySelectorAll('[data-medicine-block]');
+  const idx = blocks.length + 1;
+
+  const newBlock = document.createElement('div');
+  newBlock.className = 'medicine-block';
+  newBlock.setAttribute('data-medicine-block', '');
+  newBlock.innerHTML = `
+    <div class="medicine-block-header">
+      <div class="medicine-block-title">Medicine ${idx}</div>
+      <button class="btn btn-danger btn-sm medicine-remove" type="button" onclick="removeMedicineBlock(this)">
+        Remove
+      </button>
+    </div>
+    <div class="form-group">
+      <label>Medication name *</label>
+      <input type="text" data-field="name" placeholder="e.g. Paracetamol"/>
+    </div>
+    <div class="grid-2" style="gap:0.8rem;">
+      <div class="form-group">
+        <label>Dosage *</label>
+        <input type="text" data-field="dosage" placeholder="e.g. 500mg"/>
+      </div>
+      <div class="form-group">
+        <label>Frequency *</label>
+        <select data-field="frequency">
+          <option>Once daily</option>
+          <option>Twice daily</option>
+          <option>Three times daily</option>
+          <option>Every 8 hours</option>
+          <option>As needed</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Duration *</label>
+      <input type="text" data-field="duration" placeholder="e.g. 5 days"/>
+    </div>
+    <div class="form-group">
+      <label>Instructions (optional)</label>
+      <textarea data-field="instructions" placeholder="e.g. After food"></textarea>
+    </div>
+  `;
+
+  container.appendChild(newBlock);
+  updateMedicineBlockUI();
+}
+
+function removeMedicineBlock(btn) {
+  const container = document.getElementById('rx-medications-container');
+  const blocks = Array.from(container.querySelectorAll('[data-medicine-block]'));
+  if (blocks.length <= 1) return; // ensure at least one block stays
+  btn.closest('[data-medicine-block]').remove();
+  updateMedicineBlockUI();
+}
+
+function resetMedicinesForm() {
+  const container = document.getElementById('rx-medications-container');
+  container.innerHTML = `
+    <div class="medicine-block" data-medicine-block>
+      <div class="medicine-block-header">
+        <div class="medicine-block-title">Medicine 1</div>
+        <button class="btn btn-danger btn-sm medicine-remove" type="button" onclick="removeMedicineBlock(this)" disabled>
+          Remove
+        </button>
+      </div>
+      <div class="form-group">
+        <label>Medication name *</label>
+        <input type="text" data-field="name" placeholder="e.g. Paracetamol"/>
+      </div>
+      <div class="grid-2" style="gap:0.8rem;">
+        <div class="form-group">
+          <label>Dosage *</label>
+          <input type="text" data-field="dosage" placeholder="e.g. 500mg"/>
+        </div>
+        <div class="form-group">
+          <label>Frequency *</label>
+          <select data-field="frequency">
+            <option>Once daily</option>
+            <option>Twice daily</option>
+            <option>Three times daily</option>
+            <option>Every 8 hours</option>
+            <option>As needed</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Duration *</label>
+        <input type="text" data-field="duration" placeholder="e.g. 5 days"/>
+      </div>
+      <div class="form-group">
+        <label>Instructions (optional)</label>
+        <textarea data-field="instructions" placeholder="e.g. After food"></textarea>
+      </div>
+    </div>`;
+  updateMedicineBlockUI();
+}
+
+function getMedicinesFromForm() {
+  const container = document.getElementById('rx-medications-container');
+  const blocks = Array.from(container.querySelectorAll('[data-medicine-block]'));
+  if (!blocks.length) return null;
+
+  const medicines = blocks.map((block) => {
+    const name = (block.querySelector('[data-field="name"]')?.value || '').trim();
+    const dosage = (block.querySelector('[data-field="dosage"]')?.value || '').trim();
+    const frequency = (block.querySelector('[data-field="frequency"]')?.value || '').trim();
+    const duration = (block.querySelector('[data-field="duration"]')?.value || '').trim();
+    const instructions = (block.querySelector('[data-field="instructions"]')?.value || '').trim();
+    return { name, dosage, frequency, duration, instructions };
+  });
+
+  for (let i = 0; i < medicines.length; i++) {
+    const m = medicines[i];
+    if (!m.name || !m.dosage || !m.frequency || !m.duration) {
+      document.getElementById('rx-error').textContent =
+        `⚠️ Medicine ${i + 1} is incomplete. Please fill name, dosage, frequency, and duration.`;
+      return null;
+    }
+  }
+
+  return medicines.map(m => ({ ...m, instructions: m.instructions || '' }));
+}
+
+function getPrescriptionMedicines(rx) {
+  if (Array.isArray(rx.medications) && rx.medications.length) return rx.medications;
+  if (rx.medication) {
+    return [{
+      name: rx.medication,
+      dosage: rx.dosage,
+      frequency: rx.frequency,
+      duration: rx.duration,
+      instructions: rx.instructions || ''
+    }];
+  }
+  return [];
+}
+
+function renderMedicinesLines(rx, field) {
+  const meds = getPrescriptionMedicines(rx);
+  if (!meds.length) return '—';
+  return meds.map((m, idx) => `
+    <div class="rx-medicine-line"><span class="rx-medicine-index">${idx + 1}.</span>${m[field] || '—'}</div>
+  `).join('');
+}
+
 // Init
+updateMedicineBlockUI();
 fetchPatients();
 </script>
 </body>

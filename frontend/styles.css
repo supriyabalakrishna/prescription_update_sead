@@ -517,6 +517,38 @@ body {
 .rx-detail-item .rx-detail-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); font-weight: 600; }
 .rx-detail-item .rx-detail-value { font-size: 0.9rem; font-weight: 600; color: var(--text-primary); margin-top: 2px; }
 
+/* Multi-medicine UI */
+.rx-medicines-list { display: flex; flex-direction: column; gap: 0.8rem; margin-top: .2rem; }
+.rx-medicine-item {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  border-radius: var(--radius-lg);
+  padding: 1rem;
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.05);
+}
+.rx-medicine-item-header { margin-bottom: .8rem; display:flex; align-items:center; justify-content:space-between; gap: 1rem; }
+.rx-medicine-item-title { font-weight: 900; color: var(--text-primary); }
+
+.rx-medicine-line { display:flex; align-items:center; gap: .5rem; line-height: 1.25; }
+.rx-medicine-index { display:inline-flex; width: 1.4rem; justify-content: center; color: var(--text-secondary); font-weight: 800; }
+
+/* Dynamic medicines form (doctor portal) */
+.medicine-block {
+  border: 1px solid var(--border);
+  background: #ffffff;
+  border-radius: var(--radius-lg);
+  padding: 1rem;
+  margin-bottom: 0.9rem;
+}
+.medicine-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: .8rem;
+}
+.medicine-block-title { font-weight: 900; color: var(--text-primary); }
+
 /* Warning banner */
 .warning-banner {
   background: linear-gradient(135deg, #fff7ed, #ffedd5);

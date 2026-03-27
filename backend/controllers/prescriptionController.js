@@ -6,12 +6,49 @@ const { logAction } = require('../middleware/auth');
 // POST /api/prescriptions  - Create or update prescription
 const createPrescription = async (req, res) => {
   try {
-    const { patientId, medication, dosage, duration, instructions, diagnosis, frequency } = req.body;
+    const { patientId, medications, diagnosis } = req.body;
     const doctorId = req.user._id;
 
     // Verify patient exists
     const patient = await User.findOne({ _id: patientId, role: 'patient' });
     if (!patient) return res.status(404).json({ message: 'Patient not found' });
+
+    // Backward compatibility: if client still sends legacy fields, convert them.
+    let normalizedMedications = medications;
+    if (!normalizedMedications && (req.body.medication || req.body.dosage || req.body.duration)) {
+      normalizedMedications = [{
+        name: req.body.medication,
+        dosage: req.body.dosage,
+        frequency: req.body.frequency || 'Once daily',
+        duration: req.body.duration,
+        instructions: req.body.instructions || ''
+      }];
+    }
+
+    if (!Array.isArray(normalizedMedications) || normalizedMedications.length === 0) {
+      return res.status(400).json({ message: 'At least one medication is required.' });
+    }
+
+    // Normalize + validate each medication entry.
+    normalizedMedications = normalizedMedications.map((m, idx) => {
+      const safe = m || {};
+      return {
+        name: typeof safe.name === 'string' ? safe.name.trim() : '',
+        dosage: typeof safe.dosage === 'string' ? safe.dosage.trim() : '',
+        frequency: typeof safe.frequency === 'string' ? safe.frequency.trim() : '',
+        duration: typeof safe.duration === 'string' ? safe.duration.trim() : '',
+        instructions: typeof safe.instructions === 'string' ? safe.instructions.trim() : ''
+      };
+    });
+
+    for (let i = 0; i < normalizedMedications.length; i++) {
+      const m = normalizedMedications[i];
+      if (!m.name || !m.dosage || !m.frequency || !m.duration) {
+        return res.status(400).json({
+          message: `Medication ${i + 1} is incomplete. Please fill name, dosage, frequency, and duration.`
+        });
+      }
+    }
 
     // Step 1: Deactivate any existing active prescriptions for this patient
     const existingActive = await Prescription.findOne({ patientId, status: 'active' });
@@ -32,12 +69,8 @@ const createPrescription = async (req, res) => {
     const newPrescription = await Prescription.create({
       patientId,
       doctorId,
-      medication,
-      dosage,
-      duration,
-      instructions: instructions || '',
+      medications: normalizedMedications,
       diagnosis: diagnosis || '',
-      frequency: frequency || 'Once daily',
       status: 'active'
     });
 
@@ -49,7 +82,7 @@ const createPrescription = async (req, res) => {
     );
 
     await logAction(doctorId, req.user.name, req.user.role, 'CREATE_PRESCRIPTION',
-      `Created prescription for patient ${patient.name}: ${medication}`, req);
+      `Created prescription for patient ${patient.name}: ${normalizedMedications.length} medication(s)`, req);
 
     res.status(201).json({
       message: previousDeactivated
